@@ -1,63 +1,120 @@
 package com.messenger.mobile.ui.chat
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import com.messenger.mobile.data.AppContainer
-import com.messenger.mobile.data.ChatDto
-import com.messenger.mobile.data.UserSummary
-import com.messenger.mobile.data.container
-import com.messenger.mobile.data.toUserMessage
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlin.coroutines.cancellation.CancellationException
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.messenger.mobile.data.MessageDto
+import com.messenger.mobile.ui.common.Avatar
+import com.messenger.mobile.ui.common.formatTime
 
-class SearchViewModel(private val container: AppContainer) : ViewModel() {
-    var query by mutableStateOf(""); private set
-    var results by mutableStateOf<List<UserSummary>>(emptyList()); private set
-    var error by mutableStateOf<String?>(null); private set
-    private var searchJob: Job? = null
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatScreen(vm: ChatViewModel, partnerId: String, partnerName: String, onBack: () -> Unit) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(vm.messages.size) {
+        if (vm.messages.isNotEmpty()) listState.animateScrollToItem(vm.messages.lastIndex)
+    }
 
-    fun onQueryChange(q: String) {
-        query = q
-        searchJob?.cancel()
-        if (q.isBlank()) {
-            results = emptyList()
-            return
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(partnerName, 36.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(partnerName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад")
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(8.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                OutlinedTextField(
+                    value = vm.input,
+                    onValueChange = { vm.input = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Повідомлення") },
+                    maxLines = 4,
+                    shape = RoundedCornerShape(24.dp)
+                )
+                IconButton(onClick = vm::send, enabled = vm.input.isNotBlank()) {
+                    Icon(Icons.AutoMirrored.Filled.Send, "Надіслати")
+                }
+            }
         }
-        searchJob = viewModelScope.launch {
-            delay(300)
-            try {
-                results = container.repo.searchUsers(q.trim())
-                error = null
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e.toUserMessage()
+    ) { padding ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            items(vm.messages, key = { it.id }) { m ->
+                MessageBubble(m, mine = m.senderId != partnerId)
             }
         }
     }
+}
 
-    fun open(user: UserSummary, onOpened: (ChatDto) -> Unit) {
-        viewModelScope.launch {
-            try {
-                onOpened(container.repo.createChat(user))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e.toUserMessage()
+@Composable
+private fun MessageBubble(m: MessageDto, mine: Boolean) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = if (mine) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.widthIn(max = 280.dp)
+        ) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text(m.text.orEmpty())
+                Text(
+                    formatTime(m.createdAt),
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.align(Alignment.End)
+                )
             }
-        }
-    }
-
-    companion object {
-        val Factory = viewModelFactory {
-            initializer { SearchViewModel(container()) }
         }
     }
 }

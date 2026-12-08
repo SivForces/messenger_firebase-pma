@@ -40,12 +40,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.messenger.mobile.data.ChatDto
 import com.messenger.mobile.ui.common.Avatar
-import com.messenger.mobile.ui.common.PollingEffect
 import com.messenger.mobile.ui.common.formatTime
 
 @Composable
 fun ChatsScreen(vm: ChatsViewModel, grid: Boolean, modifier: Modifier = Modifier, onOpenChat: (ChatDto) -> Unit) {
-    PollingEffect(3000) { vm.refresh() }
 
     Column(modifier.fillMaxSize()) {
         Row(

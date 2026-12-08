@@ -9,7 +9,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.messenger.mobile.data.AppContainer
 import com.messenger.mobile.data.ChatDto
-import com.messenger.mobile.data.CreateChatRequest
 import com.messenger.mobile.data.UserSummary
 import com.messenger.mobile.data.container
 import com.messenger.mobile.data.toUserMessage
@@ -34,7 +33,7 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         searchJob = viewModelScope.launch {
             delay(300)
             try {
-                results = container.api.searchUsers(q.trim())
+                results = container.repo.searchUsers(q.trim())
                 error = null
             } catch (e: CancellationException) {
                 throw e
@@ -47,7 +46,7 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
     fun open(user: UserSummary, onOpened: (ChatDto) -> Unit) {
         viewModelScope.launch {
             try {
-                onOpened(container.api.createChat(CreateChatRequest(user.id)))
+                onOpened(container.repo.createChat(user))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

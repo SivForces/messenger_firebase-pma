@@ -1,6 +1,8 @@
 package com.messenger.mobile.ui.main
 
 import android.net.Uri
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -46,7 +48,7 @@ import com.messenger.mobile.ui.settings.SettingsScreen
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
-private fun chatRoute(chatId: Long, partner: UserSummary) =
+private fun chatRoute(chatId: String, partner: UserSummary) =
     "chat/$chatId/${partner.id}?name=${Uri.encode(partner.displayName)}"
 
 @Composable
@@ -88,7 +90,7 @@ fun MainScreen(onLogout: () -> Unit) {
     var me by remember { mutableStateOf<MeResponse?>(null) }
     LaunchedEffect(Unit) {
         me = try {
-            container.api.me()
+            container.repo.me()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -105,19 +107,26 @@ fun MainScreen(onLogout: () -> Unit) {
         }
     }
 
-    NavHost(navController = nav, startDestination = "chats") {
+    NavHost(navController = nav,
+        startDestination = "chats",
+        enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = { ExitTransition.None }) {
         composable("chats") {
-            val vm: ChatsViewModel = viewModel(factory = ChatsViewModel.Factory)
+            val vm: ChatsViewModel = viewModel(
+                key = "chats_${container.repo.currentUid}", factory = ChatsViewModel.Factory
+            )
             TabScaffold(
                 selected = "chats", myName = me?.displayName, onTab = onTab,
                 floatingActionButton = {
                     FloatingActionButton(onClick = { nav.navigate("search") }) {
-                        Icon(Icons.Filled.Add, "Новий чат")
+                        Icon(Icons.Filled.Add, "New chat")
                     }
                 }
             ) { padding ->
                 ChatsScreen(vm, settings.gridLayout, Modifier.padding(padding)) { chat ->
-                nav.navigate(chatRoute(chat.id, chat.partner))
+                    nav.navigate(chatRoute(chat.id, chat.partner))
                 }
             }
         }
@@ -138,7 +147,7 @@ fun MainScreen(onLogout: () -> Unit) {
             TabScaffold("profile", me?.displayName, onTab) { padding ->
                 ProfileScreen(me, Modifier.padding(padding)) { req ->
                     try {
-                        me = container.api.updateMe(req)
+                        me = container.repo.updateMe(req)
                         null
                     } catch (e: CancellationException) {
                         throw e
@@ -163,16 +172,16 @@ fun MainScreen(onLogout: () -> Unit) {
         composable(
             route = "chat/{chatId}/{partnerId}?name={name}",
             arguments = listOf(
-                navArgument("chatId") { type = NavType.LongType },
-                navArgument("partnerId") { type = NavType.LongType },
+                navArgument("chatId") { type = NavType.StringType },
+                navArgument("partnerId") { type = NavType.StringType },
                 navArgument("name") { type = NavType.StringType; defaultValue = "" }
             )
         ) { entry ->
-            val chatId = entry.arguments!!.getLong("chatId")
-            val partnerId = entry.arguments!!.getLong("partnerId")
+            val chatId = entry.arguments?.getString("chatId").orEmpty()
+            val partnerId = entry.arguments?.getString("partnerId").orEmpty()
             val name = entry.arguments?.getString("name").orEmpty()
             val vm: ChatViewModel = viewModel(
-                key = "chat$chatId", factory = ChatViewModel.factory(chatId)
+                key = "chat$chatId", factory = ChatViewModel.factory(chatId, partnerId)
             )
             ChatScreen(vm, partnerId, name, onBack = { nav.popBackStack() })
         }

@@ -4,13 +4,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.messenger.mobile.data.AppContainer
 import com.messenger.mobile.data.ChatDto
 import com.messenger.mobile.data.container
 import com.messenger.mobile.data.toUserMessage
-import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
 
 class ChatsViewModel(private val container: AppContainer) : ViewModel() {
     var chats by mutableStateOf<List<ChatDto>>(emptyList()); private set
@@ -29,16 +31,11 @@ class ChatsViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
 
-    suspend fun refresh() {
-        try {
-            chats = container.api.getChats()
-            error = null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.toUserMessage()
-        } finally {
-            isLoading = false
+    init {
+        viewModelScope.launch {
+            container.repo.chatsFlow()
+                .catch { error = it.toUserMessage(); isLoading = false }
+                .collect { chats = it; error = null; isLoading = false }
         }
     }
 

@@ -8,40 +8,59 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.messenger.mobile.data.AppContainer
-import com.messenger.mobile.data.ChatDto
+import com.messenger.mobile.data.MessageDto
 import com.messenger.mobile.data.container
 import com.messenger.mobile.data.toUserMessage
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
-class ChatsViewModel(private val container: AppContainer) : ViewModel() {
-    var chats by mutableStateOf<List<ChatDto>>(emptyList()); private set
-    var isLoading by mutableStateOf(true); private set
+class ChatViewModel(
+    private val container: AppContainer,
+    private val chatId: String,
+    private val partnerId: String
+) : ViewModel() {
+    var messages by mutableStateOf<List<MessageDto>>(emptyList()); private set
+    var input by mutableStateOf("")
     var error by mutableStateOf<String?>(null); private set
-    var query by mutableStateOf("")
-
-    val visibleChats: List<ChatDto>
-        get() {
-            val q = query.trim()
-            if (q.isEmpty()) return chats
-            return chats.filter {
-                it.partner.displayName.contains(q, ignoreCase = true) ||
-                        it.partner.username.contains(q, ignoreCase = true) ||
-                        it.lastMessage?.text?.contains(q, ignoreCase = true) == true
-            }
-        }
 
     init {
         viewModelScope.launch {
-            container.repo.chatsFlow()
-                .catch { error = it.toUserMessage(); isLoading = false }
-                .collect { chats = it; error = null; isLoading = false }
+            container.repo.messagesFlow(chatId)
+                .catch { error = it.toUserMessage() }
+                .collect { list ->
+                    messages = list
+                    error = null
+                    if (list.lastOrNull()?.senderId == partnerId) {
+                        try {
+                            container.repo.markRead(chatId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) { /* Not critical */ }
+                    }
+                }
+        }
+    }
+
+    fun send() {
+        val text = input.trim()
+        if (text.isEmpty()) return
+        input = ""
+        viewModelScope.launch {
+            try {
+                container.repo.sendMessage(chatId, partnerId, text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                input = text
+                error = e.toUserMessage()
+            }
         }
     }
 
     companion object {
-        val Factory = viewModelFactory {
-            initializer { ChatsViewModel(container()) }
+        fun factory(chatId: String, partnerId: String) = viewModelFactory {
+            initializer { ChatViewModel(container(), chatId, partnerId) }
         }
     }
 }

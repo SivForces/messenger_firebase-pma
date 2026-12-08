@@ -1,13 +1,19 @@
 package com.messenger.mobile.data
 
-import retrofit2.HttpException
-import java.io.IOException
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.google.firebase.firestore.FirebaseFirestoreException
 
 fun Throwable.toUserMessage(): String = when (this) {
-    is HttpException -> when (code()) {
-        401 -> "Time out, log in again"
-        else -> "Server error (${code()})"
-    }
-    is IOException -> "No connection with the server"
-    else -> "Something's wrong"
+    is FirebaseAuthWeakPasswordException -> "Password should contain at least 6 characters"
+    is FirebaseAuthUserCollisionException -> "Username name is already taken"
+    is FirebaseAuthInvalidCredentialsException,
+    is FirebaseAuthInvalidUserException -> "Wrong username or password"
+    is FirebaseNetworkException -> "No connection to the server"
+    is FirebaseFirestoreException -> "Database error (${code})"
+    is IllegalArgumentException -> message ?: "Wrong data"
+    else -> "Something went wrond"
 }

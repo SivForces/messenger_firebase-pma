@@ -4,18 +4,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.messenger.mobile.MessengerApp
 import com.messenger.mobile.data.AppContainer
-import com.messenger.mobile.data.LoginRequest
-import com.messenger.mobile.data.RegisterRequest
+import com.messenger.mobile.data.container
+import com.messenger.mobile.data.toUserMessage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import retrofit2.HttpException
-import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 
 enum class SessionState { Loading, LoggedOut, LoggedIn }
 
@@ -27,11 +24,11 @@ class AuthViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            val saved = container.tokenStore.token.first()
-            if (saved != null) {
-                container.sessionToken = saved
+            val remember = container.sessionStore.remember.first()
+            if (container.repo.currentUid != null && remember) {
                 session = SessionState.LoggedIn
             } else {
+                container.repo.logout()
                 session = SessionState.LoggedOut
             }
         }
@@ -43,30 +40,14 @@ class AuthViewModel(private val container: AppContainer) : ViewModel() {
             isBusy = true
             error = null
             try {
-                val response = if (isRegister)
-                    container.api.register(
-                        RegisterRequest(
-                            username.trim(),
-                            displayName.trim(),
-                            password
-                        )
-                    )
-                else
-                    container.api.login(LoginRequest(username.trim(), password))
-
-                container.sessionToken = response.token
-                if (remember) container.tokenStore.save(response.token)
-                else container.tokenStore.clear()
+                if (isRegister) container.repo.register(username.trim(), displayName.trim(), password)
+                else container.repo.login(username, password)
+                container.sessionStore.save(remember)
                 session = SessionState.LoggedIn
-            } catch (e: HttpException) {
-                error = when (e.code()) {
-                    401 -> "Not valid username"
-                    409 -> "Username is already in use"
-                    400 -> "Username or password is not valid"
-                    else -> "Server error (${e.code()})"
-                }
-            } catch (e: IOException) {
-                error = "No connection to the server"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.toUserMessage()
             } finally {
                 isBusy = false
             }
@@ -75,18 +56,15 @@ class AuthViewModel(private val container: AppContainer) : ViewModel() {
 
     fun logout() {
         viewModelScope.launch {
-            container.sessionToken = null
-            container.tokenStore.clear()
+            container.repo.logout()
+            container.sessionStore.save(false)
             session = SessionState.LoggedOut
         }
     }
 
     companion object {
         val Factory = viewModelFactory {
-            initializer {
-                val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MessengerApp
-                AuthViewModel(app.container)
-            }
+            initializer { AuthViewModel(container()) }
         }
     }
 }
